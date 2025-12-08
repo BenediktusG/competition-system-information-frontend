@@ -2,19 +2,19 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
-// Import date-fns untuk manipulasi tanggal yang aman terhadap timezone
 import { format, parseISO } from "date-fns";
+import { useAuth } from "../../context/AuthContext"; // [BARU] Import Auth Context
 
-// URL base backend (untuk preview gambar)
+// URL base backend
 const API_URL = import.meta.env.VITE_API_BASE_URL.replace("/api/v1", "");
 
-// --- Helper class string untuk styling input yang konsisten ---
 const inputClassName =
   "mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm";
 
 const CompetitionFormPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth(); // [BARU] Ambil data user login
   const isEditMode = Boolean(id);
 
   const [formData, setFormData] = useState({
@@ -38,29 +38,24 @@ const CompetitionFormPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // --- Helper: Format Tanggal (UTC Database -> Local Input) ---
-  // Mengubah ISO String (UTC) menjadi format 'YYYY-MM-DDTHH:mm' sesuai waktu lokal user
+  // Helper Format Tanggal
   const formatDateForInput = (isoString) => {
     if (!isoString) return "";
     try {
-      // parseISO membaca string UTC, format mengubahnya ke string lokal
       return format(parseISO(isoString), "yyyy-MM-dd'T'HH:mm");
     } catch {
-      console.error("Invalid date format:", isoString);
       return "";
     }
   };
 
-  // --- 1. Fetch Data ---
-
+  // 1. Fetch Data
   useEffect(() => {
     const fetchCategories = async () => {
       try {
         const response = await api.get("/categories");
         setCategories(response.data);
-      } catch (err) {
-        console.error("Gagal mengambil kategori:", err);
-        setError("Gagal memuat kategori. Pastikan Anda login.");
+      } catch {
+        setError("Gagal memuat kategori.");
       }
     };
     fetchCategories();
@@ -79,7 +74,6 @@ const CompetitionFormPage = () => {
             shortDescription: data.shortDescription,
             fullDescription: data.fullDescription,
             organizer: data.organizer,
-            // GUNAKAN HELPER DATE-FNS DI SINI
             registrationStartDate: formatDateForInput(
               data.registrationStartDate
             ),
@@ -94,9 +88,8 @@ const CompetitionFormPage = () => {
           if (data.posterUrl) {
             setPosterPreview(`${API_URL}${data.posterUrl}`);
           }
-        } catch (err) {
+        } catch {
           setError("Gagal memuat data lomba.");
-          console.error(err);
         } finally {
           setIsLoadingData(false);
         }
@@ -105,14 +98,10 @@ const CompetitionFormPage = () => {
     }
   }, [id, isEditMode]);
 
-  // --- 2. Form Handlers ---
-
+  // 2. Form Handlers
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleFileChange = (e) => {
@@ -129,22 +118,14 @@ const CompetitionFormPage = () => {
     setError(null);
 
     const submissionData = new FormData();
-
-    // Loop data untuk append ke FormData
     Object.keys(formData).forEach((key) => {
       const value = formData[key];
-
-      // Cek field tanggal
       if (
         ["registrationStartDate", "registrationEndDate", "eventDate"].includes(
           key
         ) &&
         value
       ) {
-        // KONVERSI BALIK: Local Input -> UTC ISO String untuk Database
-        // new Date(value) akan membaca waktu lokal browser,
-        // .toISOString() akan mengonversinya ke UTC 00:00.
-        // Contoh: Input "2023-10-10T17:00" (WIB) -> dikirim "2023-10-10T10:00.000Z"
         submissionData.append(key, new Date(value).toISOString());
       } else {
         submissionData.append(key, value);
@@ -157,15 +138,31 @@ const CompetitionFormPage = () => {
 
     try {
       if (isEditMode) {
+        // --- LOGIC EDIT (ADMIN ONLY) ---
         await api.put(`/competitions/${id}`, submissionData);
+        alert("Perubahan berhasil disimpan.");
+        navigate("/admin/competitions"); // Redirect ke Admin Dashboard
       } else {
+        // --- LOGIC CREATE (STUDENT / ADMIN) ---
         await api.post("/competitions", submissionData);
+
+        // [BARU] Logika Feedback & Redirect Berdasarkan Role
+        if (user && user.role === "STUDENT") {
+          // Feedback untuk mahasiswa
+          alert(
+            "Lomba berhasil diajukan! Info Anda akan direview oleh Admin sebelum ditampilkan."
+          );
+          navigate("/"); // Redirect ke Home
+        } else {
+          // Feedback untuk Admin
+          alert("Lomba berhasil dipublikasikan.");
+          navigate("/admin/competitions"); // Redirect ke Dashboard Admin
+        }
       }
-      navigate("/");
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Terjadi kesalahan. Periksa kembali semua field."
+          "Terjadi kesalahan. Periksa kembali input Anda."
       );
       window.scrollTo(0, 0);
     } finally {
@@ -173,23 +170,33 @@ const CompetitionFormPage = () => {
     }
   };
 
-  // --- 3. Render ---
+  // 3. Render Setup
+  if (isLoadingData) return <div className="text-center p-10">Memuat...</div>;
 
-  if (isLoadingData) {
-    return <div className="text-center p-10">Memuat data lomba...</div>;
-  }
+  // [BARU] Tentukan Judul Halaman dinamis
+  const pageTitle = isEditMode
+    ? "Edit Lomba"
+    : user?.role === "STUDENT"
+    ? "Ajukan Info Lomba"
+    : "Buat Lomba Baru";
+
+  // [BARU] Tentukan Label Tombol dinamis
+  const submitButtonLabel = isSubmitting
+    ? "Memproses..."
+    : isEditMode
+    ? "Simpan Perubahan"
+    : user?.role === "STUDENT"
+    ? "Ajukan Lomba"
+    : "Publikasikan Lomba";
 
   return (
     <div className="bg-white p-6 md:p-8 rounded-lg shadow-md max-w-4xl mx-auto">
       <h2 className="text-3xl font-bold text-gray-800 mb-6 border-b pb-4">
-        {isEditMode ? "Edit Lomba" : "Buat Lomba Baru"}
+        {pageTitle}
       </h2>
 
       {error && (
-        <div
-          className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 mb-6"
-          role="alert"
-        >
+        <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 mb-6">
           <p className="font-bold">Error</p>
           <p>{error}</p>
         </div>
@@ -199,36 +206,25 @@ const CompetitionFormPage = () => {
         {/* === BAGIAN 1: INFORMASI UTAMA === */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-5">
-            {/* Judul */}
             <div>
-              <label
-                htmlFor="title"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <label className="block text-sm font-medium text-gray-700">
                 Judul Lomba
               </label>
               <input
                 type="text"
                 name="title"
-                id="title"
                 required
                 className={inputClassName}
                 value={formData.title}
                 onChange={handleInputChange}
               />
             </div>
-
-            {/* Kategori */}
             <div>
-              <label
-                htmlFor="categoryId"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <label className="block text-sm font-medium text-gray-700">
                 Kategori
               </label>
               <select
                 name="categoryId"
-                id="categoryId"
                 required
                 className={inputClassName}
                 value={formData.categoryId}
@@ -247,18 +243,12 @@ const CompetitionFormPage = () => {
                 ))}
               </select>
             </div>
-
-            {/* Deskripsi Singkat */}
             <div>
-              <label
-                htmlFor="shortDescription"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <label className="block text-sm font-medium text-gray-700">
                 Deskripsi Singkat (Max 200 karakter)
               </label>
               <textarea
                 name="shortDescription"
-                id="shortDescription"
                 rows="3"
                 required
                 maxLength={255}
@@ -267,18 +257,12 @@ const CompetitionFormPage = () => {
                 onChange={handleInputChange}
               ></textarea>
             </div>
-
-            {/* Deskripsi Lengkap */}
             <div>
-              <label
-                htmlFor="fullDescription"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <label className="block text-sm font-medium text-gray-700">
                 Deskripsi Lengkap
               </label>
               <textarea
                 name="fullDescription"
-                id="fullDescription"
                 rows="8"
                 required
                 className={inputClassName}
@@ -288,7 +272,6 @@ const CompetitionFormPage = () => {
             </div>
           </div>
 
-          {/* === BAGIAN 2: POSTER (SIDEBAR KANAN) === */}
           <div className="lg:col-span-1">
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Poster Lomba
@@ -303,7 +286,7 @@ const CompetitionFormPage = () => {
                   <div className="relative group">
                     <img
                       src={posterPreview}
-                      alt="Preview Poster"
+                      alt="Preview"
                       className="mx-auto h-64 w-auto object-contain rounded shadow-sm"
                     />
                     <p className="text-xs text-gray-500 mt-2">
@@ -311,26 +294,26 @@ const CompetitionFormPage = () => {
                     </p>
                   </div>
                 ) : (
-                  <svg
-                    className="mx-auto h-12 w-12 text-gray-400"
-                    stroke="currentColor"
-                    fill="none"
-                    viewBox="0 0 48 48"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <div className="text-gray-400">
+                    <svg
+                      className="mx-auto h-12 w-12"
+                      stroke="currentColor"
+                      fill="none"
+                      viewBox="0 0 48 48"
+                    >
+                      <path
+                        d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
                 )}
-
                 <div className="flex text-sm text-gray-600 justify-center mt-2">
                   <label
                     htmlFor="file-upload"
-                    className="relative cursor-pointer bg-white rounded-md font-medium text-blue-600 hover:text-blue-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-blue-500"
+                    className="cursor-pointer text-blue-600 hover:text-blue-500"
                   >
                     <span>{posterPreview ? "Ganti File" : "Upload File"}</span>
                     <input
@@ -354,140 +337,101 @@ const CompetitionFormPage = () => {
 
         <div className="border-t border-gray-200 my-6"></div>
 
-        {/* === BAGIAN 3: DETAIL LOGISTIK & TANGGAL === */}
+        {/* === BAGIAN 3: DETAIL PELAKSANAAN === */}
         <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">
           Detail Pelaksanaan
         </h3>
-
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Penyelenggara */}
           <div>
-            <label
-              htmlFor="organizer"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Penyelenggara
             </label>
             <input
               type="text"
               name="organizer"
-              id="organizer"
               required
               className={inputClassName}
               value={formData.organizer}
               onChange={handleInputChange}
             />
           </div>
-
-          {/* Biaya */}
           <div>
-            <label
-              htmlFor="registrationFee"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Biaya Pendaftaran
             </label>
             <input
               type="text"
               name="registrationFee"
-              id="registrationFee"
-              placeholder='Contoh: "Gratis" atau "Rp 50.000"'
               className={inputClassName}
               value={formData.registrationFee}
               onChange={handleInputChange}
+              placeholder='Contoh: "Gratis" atau "Rp 50.000"'
             />
           </div>
-
-          {/* Link Pendaftaran */}
           <div>
-            <label
-              htmlFor="registrationLink"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Link Pendaftaran External
             </label>
             <input
               type="url"
               name="registrationLink"
-              id="registrationLink"
-              placeholder="https://..."
               required
               className={inputClassName}
               value={formData.registrationLink}
               onChange={handleInputChange}
+              placeholder="https://..."
             />
           </div>
-
-          {/* Narahubung */}
           <div>
-            <label
-              htmlFor="contactPerson"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Narahubung (Contact Person)
             </label>
             <input
               type="text"
               name="contactPerson"
-              id="contactPerson"
-              placeholder="Contoh: Budi (0812...)"
               required
               className={inputClassName}
               value={formData.contactPerson}
               onChange={handleInputChange}
+              placeholder="Contoh: Budi (0812...)"
             />
           </div>
         </div>
 
-        {/* Input Tanggal */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
           <div>
-            <label
-              htmlFor="registrationStartDate"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Pendaftaran Dibuka
             </label>
             <input
               type="datetime-local"
               name="registrationStartDate"
-              id="registrationStartDate"
               required
               className={inputClassName}
               value={formData.registrationStartDate}
               onChange={handleInputChange}
             />
           </div>
-
           <div>
-            <label
-              htmlFor="registrationEndDate"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Deadline Pendaftaran
             </label>
             <input
               type="datetime-local"
               name="registrationEndDate"
-              id="registrationEndDate"
               required
               className={inputClassName}
               value={formData.registrationEndDate}
               onChange={handleInputChange}
             />
           </div>
-
           <div>
-            <label
-              htmlFor="eventDate"
-              className="block text-sm font-medium text-gray-700"
-            >
+            <label className="block text-sm font-medium text-gray-700">
               Tanggal Acara
             </label>
             <input
               type="datetime-local"
               name="eventDate"
-              id="eventDate"
               required
               className={inputClassName}
               value={formData.eventDate}
@@ -500,21 +444,23 @@ const CompetitionFormPage = () => {
         <div className="pt-6 border-t border-gray-200 flex justify-end gap-3">
           <button
             type="button"
-            onClick={() => navigate("/")}
-            className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+            onClick={() => navigate(-1)} // [MODIFIED] Navigate back lebih fleksibel
+            className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             Batal
           </button>
+
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed
+              ${
+                user?.role === "STUDENT" && !isEditMode
+                  ? "bg-green-600 hover:bg-green-700 focus:ring-green-500" // Warna Hijau untuk Student
+                  : "bg-blue-600 hover:bg-blue-700 focus:ring-blue-500" // Warna Biru untuk Admin
+              }`}
           >
-            {isSubmitting
-              ? "Menyimpan..."
-              : isEditMode
-              ? "Simpan Perubahan"
-              : "Publikasikan Lomba"}
+            {submitButtonLabel}
           </button>
         </div>
       </form>

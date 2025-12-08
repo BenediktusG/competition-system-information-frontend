@@ -2,25 +2,27 @@
 import { Routes, Route } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 
-// Impor Halaman (Kita akan buat beberapa sekarang)
+// Impor Halaman
 import LoginPage from "./pages/public/LoginPage";
 import RegisterPage from "./pages/public/RegisterPage";
-import DashboardPage from "./pages/student/DashboardPage"; // Halaman utama (protected)
-import UnauthorizedPage from "./pages/public/UnauthorizedPage"; // <-- Impor baru
-import ArchivePage from "./pages/student/ArchivePage"; // <-- Impor baru
+import UnauthorizedPage from "./pages/public/UnauthorizedPage";
+
+// Halaman Student / General
+import DashboardPage from "./pages/student/DashboardPage";
+import ArchivePage from "./pages/student/ArchivePage";
 import CompetitionDetailPage from "./pages/student/CompetitionDetail";
+
+// Halaman Admin
 import CategoryManagementPage from "./pages/admin/CategoryManagementPage";
 import CompetitionFormPage from "./pages/admin/CompetitionFormPage";
-import UserManagementPage from "./pages/superadmin/UserManagementPage";
-import Layout from "./components/layout/Layout";
-// (Nanti kita akan tambahkan halaman lain di sini)
-// import ArchivePage from "./pages/student/ArchivePage";
-// import CompetitionDetailPage from "./pages/student/CompetitionDetailPage";
-// import CompetitionFormPage from "./pages/admin/CompetitionFormPage";
-// import CategoryManagementPage from "./pages/admin/CategoryManagementPage";
-// import UserManagementPage from "./pages/superadmin/UserManagementPage";
+import ManageCompetitionsPage from "./pages/admin/ManageCompetitionsPage"; // [BARU] Import halaman moderasi
 
-// Placeholder sederhana untuk halaman yang belum dibuat
+// Halaman SuperAdmin
+import UserManagementPage from "./pages/superadmin/UserManagementPage";
+
+import Layout from "./components/layout/Layout";
+
+// Placeholder 404
 const ComingSoon = ({ title }) => (
   <div className="p-8">
     <h1 className="text-3xl font-bold">{title}</h1>
@@ -35,8 +37,10 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
-      {/* ---------------- Rute Privat (Minimal STUDENT) ---------------- */}
+
+      {/* ---------------- Rute Privat (Layout Utama) ---------------- */}
       <Route element={<Layout />}>
+        {/* === LEVEL 1: AKSES UMUM (STUDENT, ADMIN, SUPER_ADMIN) === */}
         <Route
           element={
             <ProtectedRoute
@@ -44,28 +48,48 @@ function App() {
             />
           }
         >
+          {/* Dashboard Utama (List Lomba) */}
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/arsip" element={<ArchivePage />} />{" "}
-          {/* <-- Ganti ini */}
+
+          {/* Halaman Arsip */}
+          <Route path="/arsip" element={<ArchivePage />} />
+
+          {/* Detail Lomba */}
+          <Route path="/lomba/:id" element={<CompetitionDetailPage />} />
+
+          {/* [BARU] Form Pengajuan Lomba 
+              Dipindah ke sini agar Mahasiswa bisa akses.
+              Logika form akan menyesuaikan (Ajukan vs Publish) berdasarkan role.
+          */}
           <Route
-            path="/lomba/:id"
-            element={<CompetitionDetailPage />} // <-- Ganti ini
+            path="/competitions/create"
+            element={<CompetitionFormPage />}
           />
         </Route>
 
-        {/* ---------------- Rute Admin ---------------- */}
+        {/* === LEVEL 2: AKSES ADMIN (ADMIN, SUPER_ADMIN) === */}
         <Route
           element={<ProtectedRoute allowedRoles={["ADMIN", "SUPER_ADMIN"]} />}
         >
-          <Route path="/admin/lomba/baru" element={<CompetitionFormPage />} />
+          {/* [BARU] Halaman Kelola & Moderasi Lomba (Tab Aktif vs Pending) */}
+          <Route
+            path="/admin/competitions"
+            element={<ManageCompetitionsPage />}
+          />
+
+          {/* Edit Lomba (Khusus Admin) 
+              Kita pisahkan path edit agar konsisten.
+          */}
           <Route
             path="/admin/lomba/edit/:id"
             element={<CompetitionFormPage />}
           />
+
+          {/* Manajemen Kategori */}
           <Route path="/admin/kategori" element={<CategoryManagementPage />} />
         </Route>
 
-        {/* ---------------- Rute Super Admin ---------------- */}
+        {/* === LEVEL 3: AKSES SUPER ADMIN === */}
         <Route element={<ProtectedRoute allowedRoles={["SUPER_ADMIN"]} />}>
           <Route path="/superadmin/users" element={<UserManagementPage />} />
         </Route>
