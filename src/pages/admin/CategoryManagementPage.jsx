@@ -10,9 +10,12 @@ const CategoryManagementPage = () => {
 
   // State untuk form
   const [formData, setFormData] = useState({ name: "" });
-  const [editingId, setEditingId] = useState(null); // null = mode 'Buat Baru', (id) = mode 'Edit'
+  const [editingId, setEditingId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  // --- STATE BARU: Melacak ID mana yang sedang dihapus ---
+  const [deletingId, setDeletingId] = useState(null);
 
   // --- 1. Fungsi Fetch Data ---
   const fetchCategories = async () => {
@@ -27,34 +30,29 @@ const CategoryManagementPage = () => {
     }
   };
 
-  // Panggil fetchCategories saat komponen dimuat
   useEffect(() => {
     fetchCategories();
   }, []);
 
   // --- 2. Fungsi Form Handlers ---
 
-  // Menangani input change
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // Menyiapkan form untuk mode edit
   const handleEditClick = (category) => {
     setEditingId(category.id);
     setFormData({ name: category.name });
     setFormError(null);
-    window.scrollTo(0, 0); // Scroll ke atas (ke form)
+    window.scrollTo(0, 0);
   };
 
-  // Mengosongkan form / batal edit
   const handleCancelEdit = () => {
     setEditingId(null);
     setFormData({ name: "" });
     setFormError(null);
   };
 
-  // Menangani submit (Buat Baru / Update)
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name) {
@@ -67,36 +65,38 @@ const CategoryManagementPage = () => {
 
     try {
       if (editingId) {
-        // Mode Edit (PUT)
         await api.put(`/categories/${editingId}`, formData);
       } else {
-        // Mode Buat Baru (POST)
         await api.post("/categories", formData);
       }
 
-      handleCancelEdit(); // Reset form
-      fetchCategories(); // Muat ulang daftar kategori
+      handleCancelEdit();
+      fetchCategories();
     } catch (err) {
-      // Menampilkan error dari API (misal: "Nama sudah ada")
       setFormError(err.response?.data?.message || "Terjadi kesalahan.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Menangani hapus
+  // --- LOGIKA HAPUS DIPERBARUI ---
   const handleDelete = async (id) => {
-    // Konfirmasi sebelum hapus (ini penting!)
+    // Cegah klik jika sedang loading penghapusan item ini
+    if (deletingId === id) return;
+
     if (
       window.confirm(
         "Yakin ingin menghapus kategori ini? Semua lomba dalam kategori ini akan ikut terhapus."
       )
     ) {
       try {
+        setDeletingId(id); // Set status loading untuk ID ini
         await api.delete(`/categories/${id}`);
-        fetchCategories(); // Muat ulang daftar
+        fetchCategories();
       } catch (err) {
         alert("Gagal menghapus kategori: " + err.response?.data?.message);
+      } finally {
+        setDeletingId(null); // Reset status loading
       }
     }
   };
@@ -203,15 +203,30 @@ const CategoryManagementPage = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
                           <button
                             onClick={() => handleEditClick(category)}
-                            className="text-blue-600 hover:text-blue-900"
+                            // Disable edit jika sedang ada proses delete di baris ini
+                            disabled={deletingId === category.id}
+                            className={`text-blue-600 hover:text-blue-900 ${
+                              deletingId === category.id
+                                ? "opacity-50 cursor-not-allowed"
+                                : ""
+                            }`}
                           >
                             Edit
                           </button>
+
+                          {/* BUTTON HAPUS DENGAN LOADING STATE */}
                           <button
                             onClick={() => handleDelete(category.id)}
-                            className="text-red-600 hover:text-red-900"
+                            disabled={deletingId === category.id}
+                            className={`text-red-600 hover:text-red-900 ${
+                              deletingId === category.id
+                                ? "opacity-50 cursor-not-allowed"
+                                : ""
+                            }`}
                           >
-                            Hapus
+                            {deletingId === category.id
+                              ? "Menghapus..."
+                              : "Hapus"}
                           </button>
                         </td>
                       </tr>

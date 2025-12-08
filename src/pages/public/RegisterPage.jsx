@@ -14,8 +14,9 @@ const RegisterPage = () => {
   const { register, isLoading } = useAuth();
   const navigate = useNavigate();
 
+  const emailRegex = /^[^\s@]+@(student\.)?unhas\.ac\.id$/;
   const validateEmail = (email) => {
-    return email.endsWith("@unhas.ac.id");
+    return emailRegex.test(email);
   };
 
   const handleSubmit = async (e) => {
@@ -23,7 +24,9 @@ const RegisterPage = () => {
     setError("");
 
     if (!validateEmail(email)) {
-      setError("Registrasi gagal: Email harus menggunakan @sso.kampus.ac.id");
+      setError(
+        "Registrasi gagal: Email harus menggunakan @unhas.ac.id or @student.unhas.ac.id"
+      );
       return;
     }
 
@@ -76,7 +79,7 @@ const RegisterPage = () => {
               type="email"
               required
               className="w-full px-3 py-2 mt-1 border border-gray-300 rounded-md shadow-sm"
-              placeholder="nama@sso.kampus.ac.id"
+              placeholder="nama@student.unhas.ac.id"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />

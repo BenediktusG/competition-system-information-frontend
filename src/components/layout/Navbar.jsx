@@ -1,25 +1,22 @@
 // src/components/layout/Navbar.jsx
-import React, { useState } from "react"; // Impor useState
+import React, { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
 const Navbar = () => {
   const { user, logout } = useAuth();
 
-  // State baru untuk mengontrol dropdown admin
+  // State untuk mengontrol dropdown admin
   const [isAdminDropdownOpen, setIsAdminDropdownOpen] = useState(false);
 
-  // Cek role sekali saja
   const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
 
-  // Helper untuk styling NavLink yang aktif (Top level)
   const navLinkClass = ({ isActive }) =>
     isActive
       ? "bg-gray-900 text-white px-3 py-2 rounded-md text-sm font-medium"
       : "text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium";
 
-  // Helper untuk styling link di dalam Dropdown
   const dropdownLinkClass =
     "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 w-full text-left";
 
@@ -34,7 +31,6 @@ const Navbar = () => {
             </Link>
             <div className="hidden md:block">
               <div className="ml-10 flex items-baseline space-x-4">
-                {/* Link yang selalu ada untuk user login */}
                 <NavLink to="/" className={navLinkClass} end>
                   Dashboard
                 </NavLink>
@@ -42,24 +38,30 @@ const Navbar = () => {
                   Arsip Lomba
                 </NavLink>
 
-                {/* --- PERUBAHAN UTAMA DI SINI --- */}
-                {/* Jika dia Admin atau Super Admin, tampilkan Dropdown */}
+                {/* --- PERBAIKAN 1: DROPDOWN MENU --- */}
                 {isAdmin && (
                   <div className="relative">
-                    {/* Tombol untuk toggle Dropdown */}
+                    {/* LAYER PELINDUNG (INVISIBLE OVERLAY)
+                      Hanya muncul saat dropdown terbuka. 
+                      Berfungsi mendeteksi klik di luar menu untuk menutup dropdown.
+                      Menggantikan onBlur yang menyebabkan bug klik ganda.
+                    */}
+                    {isAdminDropdownOpen && (
+                      <div
+                        className="fixed inset-0 z-10"
+                        onClick={() => setIsAdminDropdownOpen(false)}
+                      ></div>
+                    )}
+
+                    {/* Tombol Toggle */}
                     <button
                       onClick={() =>
                         setIsAdminDropdownOpen(!isAdminDropdownOpen)
                       }
-                      // Tutup dropdown jika user klik di luar (onBlur)
-                      // Diberi delay kecil agar link di dalam dropdown sempat di-klik
-                      onBlur={() =>
-                        setTimeout(() => setIsAdminDropdownOpen(false), 200)
-                      }
-                      className="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium flex items-center"
+                      // onBlur dihapus agar tidak konflik dengan klik link
+                      className="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium flex items-center relative z-20"
                     >
                       Panel Admin
-                      {/* Ikon panah bawah sederhana */}
                       <svg
                         className="ml-1 -mr-1 h-5 w-5 text-gray-400"
                         xmlns="http://www.w3.org/2000/svg"
@@ -76,8 +78,8 @@ const Navbar = () => {
 
                     {/* Konten Dropdown */}
                     {isAdminDropdownOpen && (
-                      <div className="absolute right-0 mt-2 w-56 origin-top-right rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
-                        <div className="py-1" role="none">
+                      <div className="absolute right-0 mt-2 w-56 origin-top-right rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-20">
+                        <div className="py-1">
                           <Link
                             to="/admin/lomba/baru"
                             className={dropdownLinkClass}
@@ -93,7 +95,6 @@ const Navbar = () => {
                             Manajemen Kategori
                           </Link>
 
-                          {/* Hanya tampil jika Super Admin */}
                           {isSuperAdmin && (
                             <>
                               <div className="border-t border-gray-100 my-1"></div>
@@ -111,25 +112,27 @@ const Navbar = () => {
                     )}
                   </div>
                 )}
-                {/* --- AKHIR PERUBAHAN --- */}
+                {/* --- AKHIR PERBAIKAN 1 --- */}
               </div>
             </div>
           </div>
 
-          {/* User Info & Logout (Tidak berubah) */}
-          <div className="hidden md:block">
+          {/* --- PERBAIKAN 2: RATA TENGAH LOGOUT --- */}
+          {/* Mengubah 'md:block' menjadi 'md:flex md:items-center' */}
+          <div className="hidden md:flex md:items-center">
             <div className="ml-4 flex items-center md:ml-6">
-              <span className="text-gray-400 mr-3">
-                Halo, {user?.name} ({user?.role})
+              <span className="text-gray-400 mr-3 text-sm">
+                Halo, {user?.name}
               </span>
               <button
                 onClick={logout}
-                className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-md text-sm font-medium"
+                className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-md text-sm font-medium shadow-sm transition-colors"
               >
                 Logout
               </button>
             </div>
           </div>
+          {/* --- AKHIR PERBAIKAN 2 --- */}
         </div>
       </div>
     </nav>
